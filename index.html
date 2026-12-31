@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>過年值班抽籤系統 | 團隊公平排班小工具</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts (Noto Sans TC) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- 載入 Font Awesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        cream: '#FAF6F0',
+                        warmred: '#C84B31',
+                        deepred: '#9E321D',
+                        gold: '#D9A05B',
+                        lightgold: '#F6E8D5',
+                        ink: '#2D2424'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAF6F0;
+            color: #2D2424;
+            background-image: radial-gradient(#E8DCC8 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        /* 紅包與籤筒搖晃動畫 */
+        @keyframes shake {
+            0%, 100% { transform: rotate(0deg) scale(1.02); }
+            15% { transform: rotate(-6deg) scale(1.04); }
+            30% { transform: rotate(6deg) scale(1.04); }
+            45% { transform: rotate(-5deg) scale(1.03); }
+            60% { transform: rotate(5deg) scale(1.03); }
+            75% { transform: rotate(-3deg) scale(1.01); }
+            90% { transform: rotate(3deg) scale(1.01); }
+        }
+        .animate-shake {
+            animation: shake 0.65s ease-in-out infinite;
+        }
+
+        /* 結果彈出動畫 */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.75) translateY(20px); }
+            60% { opacity: 1; transform: scale(1.05) translateY(-4px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* 紅包卡片紋理 */
+        .red-envelope {
+            background: linear-gradient(145deg, #D85337 0%, #B33922 100%);
+            box-shadow: 0 10px 25px -5px rgba(158, 50, 29, 0.35), 0 8px 10px -6px rgba(158, 50, 29, 0.2);
+        }
+        .red-envelope-flap {
+            background: linear-gradient(180deg, #E25E42 0%, #C44027 100%);
+            clip-path: polygon(0 0, 100% 0, 50% 65%);
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F4EDE2;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D9A05B;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased pb-16">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/85 backdrop-blur-md border-b border-orange-100 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-warmred text-white flex items-center justify-center shadow-md shadow-warmred/20">
+                    <i class="fa-solid fa-envelope-open-text text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-black tracking-tight text-ink">過年值班抽籤系統</h1>
+                    <p class="text-xs text-stone-500 font-medium">即時編輯姓名・公平透明・自動存檔</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="toggleSettingsBtn" onclick="handleSettingsButtonClick()" class="px-3.5 py-2 rounded-xl bg-lightgold text-deepred hover:bg-orange-200/70 transition text-sm font-bold flex items-center gap-2 cursor-pointer">
+                    <i id="settingsLockIcon" class="fa-solid fa-lock"></i>
+                    <span id="settingsBtnLabel">管理員設定</span>
+                    <i id="settingsChevron" class="fa-solid fa-chevron-down text-xs transition-transform"></i>
+                </button>
+                <button id="headerResetBtn" onclick="openResetModal()" class="hidden px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-stone-600 hover:bg-red-50 hover:text-warmred hover:border-red-200 transition text-sm font-bold items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span class="hidden sm:inline">重置抽籤</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+        <!-- 1. 管理員彈性設定面板（預設鎖定且隱藏，需輸入密碼解鎖） -->
+        <section id="settingsPanel" class="hidden bg-white rounded-2xl border border-orange-100 shadow-lg shadow-stone-200/50 overflow-hidden transition-all">
+            <div class="bg-gradient-to-r from-orange-50 to-amber-50 px-6 py-4 border-b border-orange-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1.5">
+                        <i class="fa-solid fa-lock-open text-[10px]"></i> 管理員已解鎖
+                    </span>
+                    <h2 class="font-bold text-ink text-lg">管理員設定（即時編輯同仁姓名與值班日期）</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openChangePasswordModal()" class="text-xs px-3 py-1.5 rounded-lg bg-white text-stone-700 border border-stone-200 hover:bg-stone-100 font-bold transition cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-key text-gold"></i> 變更密碼
+                    </button>
+                    <button onclick="lockAdminPanel()" class="text-xs px-3 py-1.5 rounded-lg bg-warmred text-white hover:bg-deepred font-bold transition cursor-pointer flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-lock"></i> 鎖定面板
+                    </button>
+                </div>
+            </div>
+            
+            <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- 左側：同仁名單逐列編輯區（核心強化） -->
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-bold text-ink flex items-center gap-2">
+                            <i class="fa-solid fa-users text-warmred"></i> 同仁名單編輯
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-lightgold text-deepred" id="calcTotalPeople">6 人</span>
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <button onclick="openBatchImportModal()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200 transition cursor-pointer flex items-center gap-1">
+                                <i class="fa-solid fa-paste"></i> 批次匯入
+                            </button>
+                            <button onclick="addMemberRow()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-warmred text-white hover:bg-deepred transition cursor-pointer flex items-center gap-1 shadow-sm">
+                                <i class="fa-solid fa-plus"></i> 新增同仁
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 獨立輸入框清單 -->
+                    <div id="membersListContainer" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                        <!-- 由 JS 動態產生每一列輸入框 -->
+                    </div>
+
+                    <div class="text-xs text-stone-500 bg-stone-50 p-3 rounded-xl border border-stone-100">
+                        <i class="fa-solid fa-circle-info text-gold mr-1"></i>
+                        可直接點擊上方文字框修改姓名，即使該同仁<strong>已經抽完籤</strong>，下方的排班總表與紀錄也會同步自動改名！
+                    </div>
+                </div>
+
+                <!-- 右側：值班日期與需求人數設定 -->
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label class="font-bold text-ink flex items-center gap-2">
+                            <i class="fa-regular fa-calendar-days text-warmred"></i> 值班日期與需求人數
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-deepred" id="calcTotalSlots">共 5 席</span>
+                        </label>
+                        <button onclick="addDateRow()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-orange-100 text-deepred hover:bg-orange-200 transition cursor-pointer flex items-center gap-1">
+                            <i class="fa-solid fa-plus"></i> 新增一天
+                        </button>
+                    </div>
+
+                    <div id="datesListContainer" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                        <!-- 由 JS 動態產生 -->
+                    </div>
+
+                    <div id="settingsWarning" class="hidden text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded-xl">
+                        <!-- 若總席次大於人數時顯示提醒 -->
+                    </div>
+                    <div class="text-xs text-stone-500 bg-amber-50/50 p-3 rounded-xl border border-amber-100">
+                        <i class="fa-solid fa-wand-magic-sparkles text-gold mr-1"></i>
+                        若修改了「值班天數」或「人數」，系統會在尚未抽籤時自動更新籤筒；若已有人抽籤，請點右上角「重置抽籤」以套用全新籤筒。
+                    </div>
+            <div class="px-6 py-3.5 bg-stone-50 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs text-stone-400">
+                    <i class="fa-solid fa-shield-halved text-emerald-600 mr-1"></i> 修改姓名與設定會即時同步全系統並自動存檔
+                </span>
+                <button onclick="lockAdminPanel()" class="px-4 py-2 rounded-xl text-sm font-bold text-stone-600 hover:bg-stone-200/70 transition cursor-pointer flex items-center gap-1.5">
+                    <i class="fa-solid fa-lock text-xs"></i> 鎖定並收合面板
+                </button>
+            </div>
+        </section>
+
+        <!-- 狀態統計條 -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-orange-100 shadow-sm flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-red-50 text-warmred flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-ticket"></i>
+                </div>
+                <div>
+                    <div class="text-xs text-stone-500 font-medium">剩餘未抽籤數</div>
+                    <div class="text-2xl font-black text-warmred"><span id="statRemaining">0</span> <span class="text-xs font-medium text-stone-400">/ <span id="statTotalTickets">0</span></span></div>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-orange-100 shadow-sm flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-amber-50 text-gold flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-regular fa-calendar-check"></i>
+                </div>
+                <div>
+                    <div class="text-xs text-stone-500 font-medium">值班總席次</div>
+                    <div class="text-2xl font-black text-ink" id="statDutySlots">0</div>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-orange-100 shadow-sm flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-mug-hot"></i>
+                </div>
+                <div>
+                    <div class="text-xs text-stone-500 font-medium">輪休名額</div>
+                    <div class="text-2xl font-black text-emerald-600" id="statRestSlots">0</div>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-orange-100 shadow-sm flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center text-lg shrink-0">
+                    <i class="fa-solid fa-user-clock"></i>
+                </div>
+                <div>
+                    <div class="text-xs text-stone-500 font-medium">待抽籤同仁</div>
+                    <div class="text-2xl font-black text-ink" id="statPendingMembers">0</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 同仁自行抽籤區（核心互動） -->
+        <section class="bg-white rounded-3xl border border-orange-100 shadow-xl shadow-orange-900/5 overflow-hidden">
+            <div class="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                
+                <!-- 左側：選擇同仁與日期標籤 -->
+                <div class="lg:col-span-7 space-y-6">
+                    <div>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lightgold text-deepred text-xs font-bold mb-2">
+                            <i class="fa-solid fa-star text-gold"></i> 幸運抽籤步驟
+                        </span>
+                        <h2 class="text-2xl sm:text-3xl font-black text-ink">請點選您的名字，抽出過年班別</h2>
+                        <p class="text-sm text-stone-500 mt-1">每位同仁自行點選姓名（已抽過者會標記鎖定），再按下右側紅包或「立即抽籤」即可揭曉！</p>
+                    </div>
+
+                    <!-- 日期標籤預覽 -->
+                    <div class="space-y-2">
+                        <div class="text-xs font-bold text-stone-400 uppercase tracking-wider">本次籤筒內容</div>
+                        <div id="ticketTagsContainer" class="flex flex-wrap gap-2">
+                            <!-- 由 JS 產生 -->
+                        </div>
+                    </div>
+
+                    <!-- 所有同仁按鈕（顯示待抽與已抽籤狀態） -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <div class="text-sm font-bold text-ink">選擇同仁：</div>
+                            <button id="drawAllBtn" onclick="drawAllRemaining()" class="hidden text-xs font-bold text-warmred hover:text-deepred underline underline-offset-4 cursor-pointer">
+                                <i class="fa-solid fa-bolt mr-1"></i>一鍵全部抽完
+                            </button>
+                        </div>
+                        <div id="membersButtonsContainer" class="flex flex-wrap gap-2.5 min-h-[52px]">
+                            <!-- 由 JS 產生 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：互動神秘紅包與抽籤按鈕 -->
+                <div class="lg:col-span-5 flex flex-col items-center justify-center">
+                    <div id="envelopeCard" onclick="triggerDraw()" class="red-envelope w-64 h-80 rounded-2xl relative overflow-hidden cursor-pointer transform transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl select-none flex flex-col items-center justify-between p-6">
+                        <div class="red-envelope-flap absolute top-0 left-0 w-full h-32"></div>
+                        
+                        <div class="relative z-10 mt-10 w-20 h-20 rounded-full bg-gradient-to-br from-amber-200 via-gold to-amber-600 shadow-lg flex items-center justify-center border-2 border-amber-100">
+                            <span id="envelopeSealText" class="text-deepred font-black text-3xl">福</span>
+                        </div>
+
+                        <div class="relative z-10 text-center space-y-1 my-auto pt-4">
+                            <div id="selectedMemberDisplay" class="text-amber-100 font-bold text-lg tracking-wide">請先選擇同仁</div>
+                            <div id="envelopeSubText" class="text-orange-100/80 text-xs">點擊紅包或下方按鈕揭曉</div>
+                        </div>
+
+                        <div class="relative z-10 w-full h-1.5 rounded-full bg-gradient-to-r from-transparent via-amber-300/70 to-transparent"></div>
+                    </div>
+
+                    <button id="drawBtn" onclick="triggerDraw()" disabled
+                        class="mt-6 w-64 py-3.5 rounded-2xl bg-warmred text-white font-black text-lg shadow-lg shadow-warmred/30 hover:bg-deepred disabled:bg-stone-300 disabled:shadow-none disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-hand-pointer"></i>
+                        <span id="drawBtnText">立即抽籤</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 即時排班結果總表 & 抽籤紀錄 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- 排班結果總表（左側佔 8 欄） -->
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-orange-100 shadow-sm overflow-hidden flex flex-col">
+                <div class="px-6 py-4 border-b border-orange-100 bg-orange-50/40 flex flex-wrap items-center justify-between gap-3">
+                    <h3 class="font-black text-ink text-lg flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-warmred"></i> 即時排班結果總表
+                    </h3>
+                    <div class="flex items-center gap-2">
+                        <button onclick="copyResultText()" class="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-700 hover:bg-lightgold hover:text-deepred hover:border-orange-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-regular fa-copy"></i> 複製結果文字 (LINE)
+                        </button>
+                        <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm">
+                            <i class="fa-solid fa-file-excel"></i> 匯出 CSV
+                        </button>
+                    </div>
+                </div>
+                <div class="p-6 flex-1">
+                    <div id="scheduleGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                        <!-- 由 JS 產生每日卡片與輪休卡片 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 抽籤歷程紀錄（右側佔 4 欄） -->
+            <div class="lg:col-span-4 bg-white rounded-2xl border border-orange-100 shadow-sm overflow-hidden flex flex-col">
+                <div class="px-6 py-4 border-b border-orange-100 bg-orange-50/40 flex items-center justify-between">
+                    <h3 class="font-black text-ink text-lg flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-gold"></i> 抽籤歷程紀錄
+                    </h3>
+                    <span class="text-xs text-stone-400 font-medium">依時間排序</span>
+                </div>
+                <div id="historyLogContainer" class="p-4 space-y-2.5 max-h-[380px] overflow-y-auto flex-1">
+                    <!-- 由 JS 產生 -->
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- 批次匯入同仁名單彈窗 -->
+    <div id="batchImportModal" class="fixed inset-0 bg-ink/55 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-pop-in space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-black text-ink flex items-center gap-2">
+                    <i class="fa-solid fa-paste text-warmred"></i> 批次匯入同仁名單
+                </h3>
+                <button onclick="closeBatchImportModal()" class="w-8 h-8 rounded-full hover:bg-stone-100 text-stone-400 hover:text-ink transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-stone-500">請貼上同仁姓名，<strong>一行一個姓名</strong>。按下「匯入並取代名單」後將更新名單並重新洗牌籤筒。</p>
+            <textarea id="batchImportTextarea" rows="8"
+                class="w-full rounded-xl border border-stone-200 p-3.5 text-sm focus:ring-2 focus:ring-warmred/30 focus:border-warmred outline-none leading-relaxed bg-stone-50"
+                placeholder="王小明&#10;李小華&#10;張大同&#10;陳美玲&#10;林志豪&#10;黃雅婷"></textarea>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button onclick="closeBatchImportModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-stone-600 hover:bg-stone-100 transition cursor-pointer">取消</button>
+                <button onclick="confirmBatchImport()" class="px-5 py-2 rounded-xl text-sm font-bold bg-warmred text-white hover:bg-deepred transition cursor-pointer">匯入並取代名單</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 揭曉結果彈窗 -->
+    <div id="resultModal" class="fixed inset-0 bg-ink/55 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl animate-pop-in border border-orange-100">
+            <div class="bg-gradient-to-br from-warmred to-deepred p-6 text-center text-white relative">
+                <div class="w-16 h-16 mx-auto rounded-full bg-white/15 flex items-center justify-center mb-2 text-3xl border border-white/25">
+                    <span id="modalIcon">🎉</span>
+                </div>
+                <div id="modalMemberName" class="text-amber-200 font-bold text-sm tracking-wide">同仁姓名</div>
+                <h3 class="text-xl font-black mt-0.5">恭喜抽出結果！</h3>
+            </div>
+            <div class="p-8 text-center space-y-3">
+                <div id="modalResultBadge" class="inline-block px-6 py-3 rounded-2xl bg-lightgold text-deepred text-3xl font-black tracking-wide shadow-inner">
+                    除夕
+                </div>
+                <p id="modalResultDesc" class="text-sm text-stone-500">已自動登錄至排班總表與抽籤紀錄</p>
+            </div>
+            <div class="px-6 pb-6">
+                <button onclick="closeResultModal()" class="w-full py-3 rounded-2xl bg-warmred text-white font-bold hover:bg-deepred transition cursor-pointer shadow-md shadow-warmred/20">
+                    收下結果，換下一位！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 重置抽籤二次確認視窗 -->
+    <div id="resetModal" class="fixed inset-0 bg-ink/55 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop-in space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-red-50 text-warmred flex items-center justify-center text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h3 class="text-lg font-black text-ink">確定要重置抽籤嗎？</h3>
+                <p class="text-sm text-stone-500 mt-1">這將會清空目前的抽籤結果與歷程紀錄，但會<strong>完整保留您自訂的同仁姓名與天數設定</strong>並重新洗牌籤筒。</p>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-stone-600 hover:bg-stone-100 transition cursor-pointer">取消</button>
+                <button onclick="confirmReset()" class="px-4 py-2 rounded-xl text-sm font-bold bg-warmred text-white hover:bg-deepred transition cursor-pointer">確定重置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理員密碼解鎖彈窗 -->
+    <div id="passwordModal" class="fixed inset-0 bg-ink/55 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div id="passwordModalCard" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop-in space-y-4 border border-orange-100">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-lightgold text-deepred flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-black text-ink">輸入管理員密碼</h3>
+                        <p class="text-[11px] text-stone-400">解鎖後即可編輯設定、重置與一鍵抽籤</p>
+                    </div>
+                </div>
+                <button onclick="closePasswordModal()" class="w-8 h-8 rounded-full hover:bg-stone-100 text-stone-400 hover:text-ink transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-2">
+                <input id="adminPasswordInput" type="password" inputmode="text"
+                    onkeydown="if(event.key==='Enter') submitAdminPassword()"
+                    placeholder="請輸入密碼"
+                    class="w-full rounded-xl border border-stone-200 bg-stone-50 focus:bg-white px-4 py-3 text-center text-lg font-bold tracking-widest focus:ring-2 focus:ring-warmred/30 focus:border-warmred outline-none transition">
+                <p id="passwordErrorMsg" class="hidden text-xs font-bold text-red-600 text-center">
+                    <i class="fa-solid fa-circle-exclamation mr-1"></i>密碼錯誤，請重新輸入！
+                </p>
+                <p class="text-xs text-stone-400 text-center">預設密碼：8888，解鎖後可自由修改</p>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <button onclick="closePasswordModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-stone-600 hover:bg-stone-100 transition cursor-pointer">取消</button>
+                <button onclick="submitAdminPassword()" class="px-5 py-2 rounded-xl text-sm font-bold bg-warmred text-white hover:bg-deepred transition cursor-pointer shadow-sm">
+                    <i class="fa-solid fa-unlock mr-1"></i>解鎖
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 變更管理員密碼彈窗 -->
+    <div id="changePasswordModal" class="fixed inset-0 bg-ink/55 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-pop-in space-y-4 border border-orange-100">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-black text-ink flex items-center gap-2">
+                    <i class="fa-solid fa-key text-gold"></i> 變更管理員密碼
+                </h3>
+                <button onclick="closeChangePasswordModal()" class="w-8 h-8 rounded-full hover:bg-stone-100 text-stone-400 hover:text-ink transition cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-stone-500 mb-1">新密碼</label>
+                    <input id="newPasswordInput" type="password" placeholder="請輸入新密碼（至少 4 碼）"
+                        class="w-full rounded-xl border border-stone-200 bg-stone-50 focus:bg-white px-3.5 py-2.5 text-sm font-bold focus:ring-2 focus:ring-warmred/30 focus:border-warmred outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-500 mb-1">確認新密碼</label>
+                    <input id="confirmPasswordInput" type="password" placeholder="請再次輸入新密碼"
+                        onkeydown="if(event.key==='Enter') submitChangePassword()"
+                        class="w-full rounded-xl border border-stone-200 bg-stone-50 focus:bg-white px-3.5 py-2.5 text-sm font-bold focus:ring-2 focus:ring-warmred/30 focus:border-warmred outline-none">
+                </div>
+                <p id="changePasswordError" class="hidden text-xs font-bold text-red-600"></p>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+                <button onclick="closeChangePasswordModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-stone-600 hover:bg-stone-100 transition cursor-pointer">取消</button>
+                <button onclick="submitChangePassword()" class="px-5 py-2 rounded-xl text-sm font-bold bg-warmred text-white hover:bg-deepred transition cursor-pointer">儲存新密碼</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 提示訊息 -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-ink text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-xl z-50 opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastText">已儲存</span>
+    </div>
+
+    <script>
+        // --- 狀態與常數定義 ---
+        const STORAGE_KEY = 'lunar_duty_draw_state_v2';
+        const ADMIN_PWD_KEY = 'lunar_duty_draw_admin_pwd';
+        const DEFAULT_ADMIN_PWD = '8888';
+        const REST_LABEL = '輪休 / 恭喜過好年';
+        let isAdminUnlocked = false;
+
+        function generateId(prefix) {
+            return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        }
+
+        const DEFAULT_STATE = {
+            dates: [
+                { id: 'd1', name: '除夕', slots: 1 },
+                { id: 'd2', name: '初一', slots: 1 },
+                { id: 'd3', name: '初二', slots: 1 },
+                { id: 'd4', name: '初三', slots: 1 },
+                { id: 'd5', name: '初四', slots: 1 }
+            ],
+            members: [
+                { id: 'm1', name: '王小明' },
+                { id: 'm2', name: '李小華' },
+                { id: 'm3', name: '張大同' },
+                { id: 'm4', name: '陳美玲' },
+                { id: 'm5', name: '林志豪' },
+                { id: 'm6', name: '黃雅婷' }
+            ],
+            tickets: [],       // 剩餘未抽的籤：dateId 或 'REST'
+            results: {},       // { memberId: dateId | 'REST' }
+            history: [],       // { memberId, resultId, time }
+            totalTickets: 0
+        };
+
+        let appState = null;
+        let selectedMemberId = null;
+        let isDrawing = false;
+
+        // --- 初始化 ---
+        window.onload = function () {
+            loadState();
+            renderAll();
+            updateAdminUI();
+        };
+
+        // --- 管理員密碼與鎖定機制 ---
+        function getAdminPassword() {
+            return localStorage.getItem(ADMIN_PWD_KEY) || DEFAULT_ADMIN_PWD;
+        }
+
+        function handleSettingsButtonClick() {
+            if (isAdminUnlocked) {
+                lockAdminPanel();
+            } else {
+                openPasswordModal();
+            }
+        }
+
+        function openPasswordModal() {
+            const modal = document.getElementById('passwordModal');
+            const input = document.getElementById('adminPasswordInput');
+            const err = document.getElementById('passwordErrorMsg');
+            input.value = '';
+            err.classList.add('hidden');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => input.focus(), 100);
+        }
+
+        function closePasswordModal() {
+            const modal = document.getElementById('passwordModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function submitAdminPassword() {
+            const input = document.getElementById('adminPasswordInput');
+            const err = document.getElementById('passwordErrorMsg');
+            const card = document.getElementById('passwordModalCard');
+
+            if (input.value === getAdminPassword()) {
+                isAdminUnlocked = true;
+                closePasswordModal();
+                renderSettingsPanel();
+                updateAdminUI();
+                renderStats();
+                showToast('管理員已解鎖，可編輯設定！');
+            } else {
+                err.classList.remove('hidden');
+                card.classList.remove('animate-shake');
+                void card.offsetWidth; // 觸發重繪讓抖動動畫可重複播放
+                card.classList.add('animate-shake');
+                setTimeout(() => card.classList.remove('animate-shake'), 650);
+                input.select();
+            }
+        }
+
+        function lockAdminPanel() {
+            isAdminUnlocked = false;
+            updateAdminUI();
+            renderStats();
+            showToast('管理員面板已重新鎖定');
+        }
+
+        function updateAdminUI() {
+            const panel = document.getElementById('settingsPanel');
+            const lockIcon = document.getElementById('settingsLockIcon');
+            const btnLabel = document.getElementById('settingsBtnLabel');
+            const chevron = document.getElementById('settingsChevron');
+            const resetBtn = document.getElementById('headerResetBtn');
+
+            if (isAdminUnlocked) {
+                panel.classList.remove('hidden');
+                lockIcon.className = 'fa-solid fa-lock-open text-emerald-700';
+                btnLabel.textContent = '鎖定設定';
+                chevron.classList.add('rotate-180');
+                resetBtn.classList.remove('hidden');
+                resetBtn.classList.add('flex');
+            } else {
+                panel.classList.add('hidden');
+                lockIcon.className = 'fa-solid fa-lock';
+                btnLabel.textContent = '管理員設定';
+                chevron.classList.remove('rotate-180');
+                resetBtn.classList.add('hidden');
+                resetBtn.classList.remove('flex');
+            }
+        }
+
+        function openChangePasswordModal() {
+            document.getElementById('newPasswordInput').value = '';
+            document.getElementById('confirmPasswordInput').value = '';
+            document.getElementById('changePasswordError').classList.add('hidden');
+            const modal = document.getElementById('changePasswordModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('newPasswordInput').focus(), 100);
+        }
+
+        function closeChangePasswordModal() {
+            const modal = document.getElementById('changePasswordModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function submitChangePassword() {
+            const newPwd = document.getElementById('newPasswordInput').value.trim();
+            const confirmPwd = document.getElementById('confirmPasswordInput').value.trim();
+            const err = document.getElementById('changePasswordError');
+
+            if (newPwd.length < 4) {
+                err.textContent = '新密碼長度至少需要 4 個字元';
+                err.classList.remove('hidden');
+                return;
+            }
+            if (newPwd !== confirmPwd) {
+                err.textContent = '兩次輸入的密碼不一致，請重新確認';
+                err.classList.remove('hidden');
+                return;
+            }
+
+            localStorage.setItem(ADMIN_PWD_KEY, newPwd);
+            closeChangePasswordModal();
+            showToast('管理員密碼已成功更新！');
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.dates) && Array.isArray(parsed.members)) {
+                        appState = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('載入存檔失敗，使用預設值：', e);
+            }
+            resetToDefault();
+        }
+
+        function resetToDefault() {
+            appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+            generateTicketsPool();
+            saveState();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error('保存至 localStorage 失敗', e);
+            }
+        }
+
+        // 依據日期與人數產生洗牌後的籤筒
+        function generateTicketsPool() {
+            const pool = [];
+            appState.dates.forEach(d => {
+                const count = Math.max(0, parseInt(d.slots) || 0);
+                for (let i = 0; i < count; i++) {
+                    pool.push(d.id);
+                }
+            });
+
+            const memberCount = appState.members.length;
+            while (pool.length < memberCount) {
+                pool.push('REST');
+            }
+
+            // Fisher-Yates 洗牌演算法
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+
+            appState.tickets = pool;
+            appState.totalTickets = pool.length;
+            appState.results = {};
+            appState.history = [];
+            selectedMemberId = null;
+        }
+
+        // 取得同仁顯示姓名與日期名稱 helper
+        function getMemberName(id) {
+            const m = appState.members.find(x => x.id === id);
+            return m ? (m.name.trim() || '未命名同仁') : '已刪除同仁';
+        }
+
+        function getResultLabel(resultId) {
+            if (resultId === 'REST') return REST_LABEL;
+            const d = appState.dates.find(x => x.id === resultId);
+            return d ? (d.name.trim() || '未命名日期') : '已刪除日期';
+        }
+
+        // --- 管理員設定面板邏輯 ---
+        function toggleSettings() {
+            const panel = document.getElementById('settingsPanel');
+            const chevron = document.getElementById('settingsChevron');
+            const isHidden = panel.classList.contains('hidden');
+            if (isHidden) {
+                panel.classList.remove('hidden');
+                chevron.classList.add('rotate-180');
+                renderSettingsPanel();
+            } else {
+                panel.classList.add('hidden');
+                chevron.classList.remove('rotate-180');
+            }
+        }
+
+        function renderSettingsPanel() {
+            renderMemberInputs();
+            renderDateInputs();
+            updateSettingsSummary();
+        }
+
+        // 獨立同仁姓名輸入框（即時同步）
+        function renderMemberInputs() {
+            const container = document.getElementById('membersListContainer');
+            container.innerHTML = '';
+
+            appState.members.forEach((m, idx) => {
+                const hasDrawn = Boolean(appState.results[m.id]);
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2';
+                row.innerHTML = `
+                    <span class="w-6 text-center text-xs font-bold text-stone-400 shrink-0">${idx + 1}</span>
+                    <div class="relative flex-1">
+                        <input type="text" value="${escapeHtml(m.name)}"
+                            oninput="updateMemberName('${m.id}', this.value)"
+                            placeholder="請輸入同仁姓名"
+                            class="w-full rounded-xl border border-stone-200 bg-stone-50/60 focus:bg-white px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-warmred/30 focus:border-warmred outline-none transition">
+                        ${hasDrawn ? `<span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 pointer-events-none">已抽籤</span>` : ''}
+                    </div>
+                    <button onclick="removeMemberRow('${m.id}')" title="刪除同仁"
+                        class="w-9 h-9 rounded-xl text-stone-400 hover:text-warmred hover:bg-red-50 transition flex items-center justify-center shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-trash-can text-sm"></i>
+                    </button>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function updateMemberName(memberId, newName) {
+            const member = appState.members.find(m => m.id === memberId);
+            if (!member) return;
+            member.name = newName;
+            saveState();
+            // 即時同步更新抽籤區、排班總表與紀錄（不重新 render input 避免游標跳掉）
+            renderMembersButtons();
+            renderScheduleGrid();
+            renderHistoryLog();
+            updateEnvelopeUI();
+        }
+
+        function addMemberRow() {
+            const newId = generateId('m');
+            const newIndex = appState.members.length + 1;
+            appState.members.push({ id: newId, name: `同仁 ${newIndex}` });
+
+            // 若尚未有人抽籤，直接重整籤筒；若已有人抽籤，額外塞一張輪休籤保持可抽
+            if (appState.history.length === 0) {
+                generateTicketsPool();
+            } else {
+                const dutyTotal = appState.dates.reduce((s, d) => s + (parseInt(d.slots) || 0), 0);
+                if (appState.members.length > dutyTotal) {
+                    appState.tickets.push('REST');
+                    appState.totalTickets++;
+                }
+            }
+            saveState();
+            renderSettingsPanel();
+            renderAll();
+            showToast('已新增一位同仁！');
+        }
+
+        function removeMemberRow(memberId) {
+            if (appState.members.length <= 1) {
+                showToast('至少需要保留一位同仁', 'warning');
+                return;
+            }
+            appState.members = appState.members.filter(m => m.id !== memberId);
+            if (selectedMemberId === memberId) selectedMemberId = null;
+
+            if (appState.history.length === 0) {
+                generateTicketsPool();
+            } else {
+                // 若該同仁原本已抽籤，把他的籤放回籤筒
+                if (appState.results[memberId]) {
+                    appState.tickets.push(appState.results[memberId]);
+                    delete appState.results[memberId];
+                    appState.history = appState.history.filter(h => h.memberId !== memberId);
+                }
+            }
+            saveState();
+            renderSettingsPanel();
+            renderAll();
+        }
+
+        // 日期設定
+        function renderDateInputs() {
+            const container = document.getElementById('datesListContainer');
+            container.innerHTML = '';
+
+            appState.dates.forEach((d, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2';
+                row.innerHTML = `
+                    <input type="text" value="${escapeHtml(d.name)}"
+                        oninput="updateDateName('${d.id}', this.value)"
+                        placeholder="日期名稱（如：除夕）"
+                        class="flex-1 rounded-xl border border-stone-200 bg-stone-50/60 focus:bg-white px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-warmred/30 focus:border-warmred outline-none transition">
+                    <div class="flex items-center border border-stone-200 rounded-xl bg-stone-50 overflow-hidden shrink-0">
+                        <span class="text-xs text-stone-400 pl-2.5">需</span>
+                        <input type="number" min="1" max="50" value="${d.slots}"
+                            oninput="updateDateSlots('${d.id}', this.value)"
+                            class="w-12 text-center bg-transparent py-2 text-sm font-bold outline-none">
+                        <span class="text-xs text-stone-400 pr-2.5">人</span>
+                    </div>
+                    <button onclick="removeDateRow('${d.id}')" title="刪除日期"
+                        class="w-9 h-9 rounded-xl text-stone-400 hover:text-warmred hover:bg-red-50 transition flex items-center justify-center shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-trash-can text-sm"></i>
+                    </button>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function updateDateName(dateId, newName) {
+            const d = appState.dates.find(x => x.id === dateId);
+            if (!d) return;
+            d.name = newName;
+            saveState();
+            renderTicketTags();
+            renderScheduleGrid();
+            renderHistoryLog();
+        }
+
+        function updateDateSlots(dateId, val) {
+            const d = appState.dates.find(x => x.id === dateId);
+            if (!d) return;
+            d.slots = Math.max(1, parseInt(val) || 1);
+            if (appState.history.length === 0) {
+                generateTicketsPool();
+            }
+            saveState();
+            updateSettingsSummary();
+            renderStats();
+            renderTicketTags();
+            renderScheduleGrid();
+        }
+
+        function addDateRow() {
+            appState.dates.push({ id: generateId('d'), name: `新增日期`, slots: 1 });
+            if (appState.history.length === 0) {
+                generateTicketsPool();
+            }
+            saveState();
+            renderSettingsPanel();
+            renderAll();
+        }
+
+        function removeDateRow(dateId) {
+            if (appState.dates.length <= 1) {
+                showToast('至少需要保留一天值班日期', 'warning');
+                return;
+            }
+            appState.dates = appState.dates.filter(d => d.id !== dateId);
+            if (appState.history.length === 0) {
+                generateTicketsPool();
+            }
+            saveState();
+            renderSettingsPanel();
+            renderAll();
+        }
+
+        function updateSettingsSummary() {
+            const totalSlots = appState.dates.reduce((sum, d) => sum + (parseInt(d.slots) || 0), 0);
+            const totalPeople = appState.members.length;
+            document.getElementById('calcTotalSlots').textContent = `共 ${totalSlots} 席`;
+            document.getElementById('calcTotalPeople').textContent = `${totalPeople} 人`;
+
+            const warningEl = document.getElementById('settingsWarning');
+            if (totalSlots > totalPeople) {
+                warningEl.classList.remove('hidden');
+                warningEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> 注意：總值班席次（${totalSlots}）大於同仁人數（${totalPeople}），會有部分日期無人抽出。建議新增同仁或減少值班人數。`;
+            } else {
+                warningEl.classList.add('hidden');
+            }
+        }
+
+        // --- 批次匯入彈窗 ---
+        function openBatchImportModal() {
+            document.getElementById('batchImportTextarea').value = appState.members.map(m => m.name).join('\n');
+            const modal = document.getElementById('batchImportModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeBatchImportModal() {
+            const modal = document.getElementById('batchImportModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmBatchImport() {
+            const raw = document.getElementById('batchImportTextarea').value
+                .split('\n').map(s => s.trim()).filter(Boolean);
+            const unique = [...new Set(raw)];
+            if (unique.length === 0) {
+                showToast('請至少輸入一位同仁姓名', 'error');
+                return;
+            }
+            appState.members = unique.map(name => ({ id: generateId('m'), name }));
+            generateTicketsPool();
+            saveState();
+            closeBatchImportModal();
+            renderSettingsPanel();
+            renderAll();
+            showToast(`已成功匯入 ${unique.length} 位同仁！`);
+        }
+
+        // --- 核心畫面渲染 ---
+        function renderAll() {
+            renderStats();
+            renderTicketTags();
+            renderMembersButtons();
+            renderScheduleGrid();
+            renderHistoryLog();
+            updateEnvelopeUI();
+        }
+
+        function renderStats() {
+            const dutySlots = appState.dates.reduce((s, d) => s + (parseInt(d.slots) || 0), 0);
+            const restSlots = Math.max(0, appState.members.length - dutySlots);
+            const pendingCount = appState.members.filter(m => !appState.results[m.id]).length;
+
+            document.getElementById('statRemaining').textContent = appState.tickets.length;
+            document.getElementById('statTotalTickets').textContent = appState.totalTickets;
+            document.getElementById('statDutySlots').textContent = dutySlots;
+            document.getElementById('statRestSlots').textContent = restSlots;
+            document.getElementById('statPendingMembers').textContent = pendingCount;
+
+            document.getElementById('drawAllBtn').style.display = (isAdminUnlocked && pendingCount > 0) ? 'inline-flex' : 'none';
+        }
+
+        function renderTicketTags() {
+            const container = document.getElementById('ticketTagsContainer');
+            container.innerHTML = '';
+
+            appState.dates.forEach(d => {
+                const remain = appState.tickets.filter(t => t === d.id).length;
+                const tag = document.createElement('span');
+                const isSoldOut = remain === 0;
+                tag.className = `px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
+                    isSoldOut
+                        ? 'bg-stone-100 text-stone-400 border-stone-200 line-through'
+                        : 'bg-orange-50 text-deepred border-orange-200'
+                }`;
+                tag.innerHTML = `${escapeHtml(d.name || '未命名')} <span class="px-1.5 py-0.5 rounded-md ${isSoldOut ? 'bg-stone-200 text-stone-500' : 'bg-white text-warmred'}">${remain}/${d.slots}</span>`;
+                container.appendChild(tag);
+            });
+
+            const restRemain = appState.tickets.filter(t => t === 'REST').length;
+            const totalRest = Math.max(0, appState.members.length - appState.dates.reduce((s, d) => s + (parseInt(d.slots) || 0), 0));
+            if (totalRest > 0) {
+                const isSoldOut = restRemain === 0;
+                const restTag = document.createElement('span');
+                restTag.className = `px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
+                    isSoldOut
+                        ? 'bg-stone-100 text-stone-400 border-stone-200 line-through'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`;
+                restTag.innerHTML = `輪休 <span class="px-1.5 py-0.5 rounded-md ${isSoldOut ? 'bg-stone-200 text-stone-500' : 'bg-white text-emerald-600'}">${restRemain}/${totalRest}</span>`;
+                container.appendChild(restTag);
+            }
+        }
+
+        function renderMembersButtons() {
+            const container = document.getElementById('membersButtonsContainer');
+            container.innerHTML = '';
+
+            const pending = appState.members.filter(m => !appState.results[m.id]);
+            if (selectedMemberId && !pending.some(m => m.id === selectedMemberId)) {
+                selectedMemberId = null;
+            }
+
+            appState.members.forEach(m => {
+                const hasDrawn = Boolean(appState.results[m.id]);
+                const isSelected = selectedMemberId === m.id;
+                const btn = document.createElement('button');
+
+                if (hasDrawn) {
+                    btn.disabled = true;
+                    btn.className = 'px-3.5 py-2 rounded-xl text-sm font-bold border bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed flex items-center gap-1.5';
+                    btn.innerHTML = `<i class="fa-solid fa-check text-emerald-500 text-xs"></i> ${escapeHtml(m.name || '未命名')} <span class="text-[10px] font-medium">(已抽籤)</span>`;
+                } else {
+                    btn.onclick = () => selectMember(m.id);
+                    btn.className = `px-4 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer flex items-center gap-2 ${
+                        isSelected
+                            ? 'bg-warmred text-white border-warmred shadow-md shadow-warmred/25 scale-105'
+                            : 'bg-white text-ink border-stone-200 hover:border-warmred hover:bg-orange-50'
+                    }`;
+                    btn.innerHTML = `<i class="fa-regular ${isSelected ? 'fa-circle-check' : 'fa-user'} text-xs"></i> ${escapeHtml(m.name || '未命名')}`;
+                }
+                container.appendChild(btn);
+            });
+        }
+
+        function selectMember(memberId) {
+            if (isDrawing) return;
+            selectedMemberId = memberId;
+            renderMembersButtons();
+            updateEnvelopeUI();
+        }
+
+        function updateEnvelopeUI() {
+            const display = document.getElementById('selectedMemberDisplay');
+            const sub = document.getElementById('envelopeSubText');
+            const btn = document.getElementById('drawBtn');
+            const btnText = document.getElementById('drawBtnText');
+
+            if (selectedMemberId) {
+                display.textContent = getMemberName(selectedMemberId);
+                sub.textContent = '準備好了嗎？點擊揭曉手氣！';
+                btn.disabled = false;
+                btnText.textContent = '立即抽籤';
+            } else {
+                const pendingCount = appState.members.filter(m => !appState.results[m.id]).length;
+                display.textContent = pendingCount === 0 ? '抽籤已全數完成' : '請先選擇同仁';
+                sub.textContent = pendingCount === 0 ? '祝大家新年快樂、值班順利！' : '點擊左側姓名按鈕即可開始';
+                btn.disabled = true;
+                btnText.textContent = pendingCount === 0 ? '已全部抽完' : '立即抽籤';
+            }
+        }
+
+        // --- 抽籤互動與動畫 ---
+        function triggerDraw() {
+            if (isDrawing || !selectedMemberId || appState.tickets.length === 0) return;
+
+            isDrawing = true;
+            const envelope = document.getElementById('envelopeCard');
+            const btn = document.getElementById('drawBtn');
+            const btnText = document.getElementById('drawBtnText');
+            const seal = document.getElementById('envelopeSealText');
+
+            envelope.classList.add('animate-shake');
+            btn.disabled = true;
+            btnText.textContent = '幸運抽選中...';
+            seal.textContent = '開';
+
+            setTimeout(() => {
+                const randomIndex = Math.floor(Math.random() * appState.tickets.length);
+                const resultId = appState.tickets.splice(randomIndex, 1)[0];
+                const memberId = selectedMemberId;
+                const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+
+                appState.results[memberId] = resultId;
+                appState.history.unshift({ memberId, resultId, time: timeStr });
+                saveState();
+
+                envelope.classList.remove('animate-shake');
+                seal.textContent = '福';
+                isDrawing = false;
+
+                showResultModal(getMemberName(memberId), resultId);
+                renderMemberInputs();
+                renderAll();
+            }, 800);
+        }
+
+        function drawAllRemaining() {
+            if (isDrawing) return;
+            const pending = appState.members.filter(m => !appState.results[m.id]);
+            if (pending.length === 0) return;
+
+            const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            pending.forEach(m => {
+                if (appState.tickets.length === 0) return;
+                const idx = Math.floor(Math.random() * appState.tickets.length);
+                const resultId = appState.tickets.splice(idx, 1)[0];
+                appState.results[m.id] = resultId;
+                appState.history.unshift({ memberId: m.id, resultId, time: timeStr });
+            });
+
+            saveState();
+            renderMemberInputs();
+            renderAll();
+            showToast(`已替剩餘 ${pending.length} 位同仁完成隨機抽籤！`);
+        }
+
+        function showResultModal(memberName, resultId) {
+            const isRest = resultId === 'REST';
+            const label = getResultLabel(resultId);
+            document.getElementById('modalIcon').textContent = isRest ? '🎉' : '🧧';
+            document.getElementById('modalMemberName').textContent = memberName;
+            const badge = document.getElementById('modalResultBadge');
+            badge.textContent = label;
+            badge.className = isRest
+                ? 'inline-block px-6 py-3 rounded-2xl bg-emerald-50 text-emerald-700 text-2xl sm:text-3xl font-black tracking-wide shadow-inner'
+                : 'inline-block px-6 py-3 rounded-2xl bg-lightgold text-deepred text-3xl font-black tracking-wide shadow-inner';
+            
+            document.getElementById('modalResultDesc').textContent = isRest
+                ? '太幸運啦！今年過年免值班，好好休息放假～'
+                : `辛苦了！${label} 的值班任務就交給您囉！`;
+
+            const modal = document.getElementById('resultModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResultModal() {
+            const modal = document.getElementById('resultModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // --- 排班結果總表 & 紀錄 ---
+        function renderScheduleGrid() {
+            const grid = document.getElementById('scheduleGrid');
+            grid.innerHTML = '';
+
+            appState.dates.forEach(d => {
+                const assignedIds = Object.entries(appState.results)
+                    .filter(([_, resId]) => resId === d.id)
+                    .map(([mId]) => mId);
+
+                const isFull = assignedIds.length >= d.slots;
+                const card = document.createElement('div');
+                card.className = `rounded-2xl border p-4 transition ${
+                    isFull ? 'bg-orange-50/40 border-orange-200' : 'bg-stone-50/50 border-stone-200'
+                }`;
+
+                let membersHtml = assignedIds.map(mId => `
+                    <div class="px-3 py-1.5 rounded-xl bg-white border border-orange-100 text-ink font-bold text-sm shadow-sm flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-warmred"></span>
+                        ${escapeHtml(getMemberName(mId))}
+                    </div>
+                `).join('');
+
+                const emptyCount = Math.max(0, d.slots - assignedIds.length);
+                for (let i = 0; i < emptyCount; i++) {
+                    membersHtml += `
+                        <div class="px-3 py-1.5 rounded-xl border border-dashed border-stone-300 text-stone-400 text-xs font-medium text-center">
+                            等待抽出...
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="font-black text-deepred text-base">${escapeHtml(d.name || '未命名')}</span>
+                        <span class="text-xs font-bold px-2 py-0.5 rounded-full ${isFull ? 'bg-warmred text-white' : 'bg-stone-200 text-stone-600'}">
+                            ${assignedIds.length} / ${d.slots}
+                        </span>
+                    </div>
+                    <div class="space-y-2">${membersHtml}</div>
+                `;
+                grid.appendChild(card);
+            });
+
+            // 輪休卡片
+            const dutyTotal = appState.dates.reduce((s, d) => s + (parseInt(d.slots) || 0), 0);
+            const restTotal = Math.max(0, appState.members.length - dutyTotal);
+            if (restTotal > 0) {
+                const restIds = Object.entries(appState.results)
+                    .filter(([_, resId]) => resId === 'REST')
+                    .map(([mId]) => mId);
+
+                let restHtml = restIds.map(mId => `
+                    <div class="px-3 py-1.5 rounded-xl bg-white border border-emerald-100 text-emerald-800 font-bold text-sm shadow-sm flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        ${escapeHtml(getMemberName(mId))}
+                    </div>
+                `).join('');
+
+                const emptyCount = Math.max(0, restTotal - restIds.length);
+                for (let i = 0; i < emptyCount; i++) {
+                    restHtml += `
+                        <div class="px-3 py-1.5 rounded-xl border border-dashed border-emerald-200 text-emerald-600/60 text-xs font-medium text-center">
+                            等待抽出...
+                        </div>
+                    `;
+                }
+
+                const restCard = document.createElement('div');
+                restCard.className = 'rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4';
+                restCard.innerHTML = `
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="font-black text-emerald-700 text-sm">${REST_LABEL}</span>
+                        <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
+                            ${restIds.length} / ${restTotal}
+                        </span>
+                    </div>
+                    <div class="space-y-2">${restHtml}</div>
+                `;
+                grid.appendChild(restCard);
+            }
+        }
+
+        function renderHistoryLog() {
+            const container = document.getElementById('historyLogContainer');
+            if (appState.history.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 text-stone-400 text-sm">
+                        <i class="fa-regular fa-clipboard text-2xl mb-2 block opacity-50"></i>
+                        尚無抽籤紀錄
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = appState.history.map(item => {
+                const isRest = item.resultId === 'REST';
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-100 text-sm gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-[11px] font-mono text-stone-400 bg-white px-1.5 py-0.5 rounded border border-stone-200 shrink-0">${item.time}</span>
+                            <span class="font-bold text-ink truncate">${escapeHtml(getMemberName(item.memberId))}</span>
+                        </div>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 ${isRest ? 'bg-emerald-100 text-emerald-700' : 'bg-lightgold text-deepred'}">
+                            ${escapeHtml(getResultLabel(item.resultId))}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- 複製文字與匯出 CSV ---
+        function copyResultText() {
+            let text = `【過年值班抽籤結果】\n`;
+            text += `產生時間：${new Date().toLocaleString('zh-TW', { hour12: false })}\n\n`;
+
+            appState.dates.forEach(d => {
+                const names = Object.entries(appState.results)
+                    .filter(([_, resId]) => resId === d.id)
+                    .map(([mId]) => getMemberName(mId));
+                text += `📅 ${d.name || '未命名'}：${names.length > 0 ? names.join('、') : '（尚未抽出）'}\n`;
+            });
+
+            const restNames = Object.entries(appState.results)
+                .filter(([_, resId]) => resId === 'REST')
+                .map(([mId]) => getMemberName(mId));
+            if (restNames.length > 0) {
+                text += `🎉 ${REST_LABEL}：${restNames.join('、')}\n`;
+            }
+
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('排班結果已複製，可直接貼到 LINE！');
+            } catch (e) {
+                showToast('複製失敗，請手動選取', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function exportCSV() {
+            let csv = '\uFEFF日期/類別,同仁姓名,抽籤時間\n';
+
+            appState.dates.forEach(d => {
+                const assigned = Object.entries(appState.results).filter(([_, resId]) => resId === d.id);
+                if (assigned.length === 0) {
+                    csv += `"${d.name || '未命名'}","（尚未抽出）",""\n`;
+                } else {
+                    assigned.forEach(([mId]) => {
+                        const log = appState.history.find(h => h.memberId === mId);
+                        csv += `"${d.name || '未命名'}","${getMemberName(mId)}","${log ? log.time : ''}"\n`;
+                    });
+                }
+            });
+
+            const restAssigned = Object.entries(appState.results).filter(([_, resId]) => resId === 'REST');
+            restAssigned.forEach(([mId]) => {
+                const log = appState.history.find(h => h.memberId === mId);
+                csv += `"${REST_LABEL}","${getMemberName(mId)}","${log ? log.time : ''}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `過年值班抽籤結果_${new Date().toISOString().slice(0, 10)}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+            showToast('CSV 檔案已匯出！');
+        }
+
+        // --- 重置抽籤視窗 ---
+        function openResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('resetModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmReset() {
+            generateTicketsPool();
+            saveState();
+            renderSettingsPanel();
+            renderAll();
+            closeResetModal();
+            showToast('已重置抽籤，同仁姓名與天數設定已保留！');
+        }
+
+        // --- 小工具函式 ---
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastText').textContent = msg;
+
+            if (type === 'error') {
+                icon.className = 'fa-solid fa-circle-xmark text-red-400';
+            } else if (type === 'warning') {
+                icon.className = 'fa-solid fa-triangle-exclamation text-amber-400';
+            } else {
+                icon.className = 'fa-solid fa-circle-check text-emerald-400';
+            }
+
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100', '-translate-y-1');
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+                toast.classList.remove('opacity-100', '-translate-y-1');
+            }, 2500);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
